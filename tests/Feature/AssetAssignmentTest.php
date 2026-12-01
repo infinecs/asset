@@ -136,6 +136,22 @@ class AssetAssignmentTest extends TestCase
         $this->assertNull($asset->fresh()->assigned_at);
     }
 
+    public function test_sync_command_moves_assigned_assets_to_their_employees_work_location(): void
+    {
+        $employee = $this->employee('INF001', 'infinecs branch');
+        $laptop = $this->asset('001', ['assigned_to' => $employee->id, 'location_id' => $this->hq->id]);
+        $desk = Workstation::create(['location_id' => $this->hq->id, 'room' => 'RA', 'number' => 1]);
+        $monitor = $this->asset('002', ['type' => 'monitor', 'asset_tag' => 'ISSBM002', 'assigned_to' => $employee->id, 'workstation_id' => $desk->id, 'location_id' => $this->hq->id]);
+
+        $this->artisan('assets:sync-locations', ['--dry-run' => true])->assertSuccessful();
+        $this->assertSame($this->hq->id, $laptop->fresh()->location_id, 'Dry run saves nothing');
+
+        $this->artisan('assets:sync-locations')->expectsOutputToContain('1 asset(s) moved.')->assertSuccessful();
+        $this->assertSame($this->branch->id, $laptop->fresh()->location_id);
+        $this->assertSame($this->hq->id, $monitor->fresh()->location_id, 'Desk assets keep the desk office');
+        $this->assertDatabaseHas('asset_histories', ['asset_id' => $laptop->id, 'notes' => 'Location set to EMPLOYEE INF001\'s work location']);
+    }
+
     public function test_assets_can_be_listed_by_recently_or_earliest_assigned(): void
     {
         $employee = $this->employee('INF001', null);
