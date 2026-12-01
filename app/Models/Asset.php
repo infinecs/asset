@@ -32,7 +32,19 @@ class Asset extends Model
         'purchase_cost' => 'decimal:2',
         'agreement_sent_at' => 'datetime',
         'agreement_signed_at' => 'datetime',
+        'assigned_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // Stamp when the asset got its current assignee, so the list can sort by it.
+        static::saving(function (Asset $asset) {
+            if (!$asset->isDirty(['assigned_to', 'assigned_to_other'])) {
+                return;
+            }
+            $asset->assigned_at = ($asset->assigned_to || $asset->assigned_to_other) ? now() : null;
+        });
+    }
 
     public function category(): BelongsTo
     {

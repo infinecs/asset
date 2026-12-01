@@ -72,6 +72,33 @@ class AssetController extends Controller
         return $validated;
     }
 
+    /**
+     * Assigning an asset to an employee moves it to the employee's work location. Only applies when
+     * the assignee is new (so a location set by hand later is kept) and the asset is not placed at a
+     * workstation, whose office always wins.
+     */
+    private function applyAssigneeLocation(array $validated, ?Asset $asset = null): array
+    {
+        $assigneeId = $validated['assigned_to'] ?? null;
+
+        if (empty($assigneeId) || !empty($validated['workstation_id'])) {
+            return $validated;
+        }
+
+        if ($asset && (int) $asset->assigned_to === (int) $assigneeId) {
+            return $validated;
+        }
+
+        $workLocation = trim((string) Employee::whereKey($assigneeId)->value('work_location'));
+        $locationId = $workLocation === '' ? null : Location::where('name', $workLocation)->value('id');
+
+        if ($locationId) {
+            $validated['location_id'] = $locationId;
+        }
+
+        return $validated;
+    }
+
     private function filteredAssetsQuery(Request $request)
     {
         $query = Asset::with(['brand', 'category', 'location', 'workstation', 'assignedEmployee']);
@@ -139,6 +166,17 @@ class AssetController extends Controller
             }
         }
 
+        // "Recently / earliest assigned": only assigned assets, ordered by when they were assigned
+        // (a column sort, if clicked, still takes over the order).
+        $assignedOrder = match ($request->get('assigned')) {
+            'recent' => 'desc',
+            'earliest' => 'asc',
+            default => null,
+        };
+        if ($assignedOrder) {
+            $query->whereNotNull('assets.assigned_at');
+        }
+
         $sortable = ['asset_tag', 'name', 'category', 'location', 'assigned_to', 'status', 'last_seen_at'];
         $sort = $request->get('sort');
         $direction = $request->get('direction') === 'desc' ? 'desc' : 'asc';
@@ -162,6 +200,8 @@ class AssetController extends Controller
                 default:
                     $query->orderBy('assets.' . $sort, $direction);
             }
+        } elseif ($assignedOrder) {
+            $query->orderBy('assets.assigned_at', $assignedOrder)->orderBy('assets.id', $assignedOrder);
         } else {
             $query->orderByRaw('CAST(SUBSTRING(asset_tag, 6) AS UNSIGNED) DESC');
         }
@@ -347,7 +387,7 @@ class AssetController extends Controller
         ], [
             'assigned_to_other.required' => 'Enter who or what this asset is assigned to.',
         ]);
-        $validated = $this->normalizeWorkstation($this->normalizeAssignee($validated));
+        $validated = $this->applyAssigneeLocation($this->normalizeWorkstation($this->normalizeAssignee($validated)));
         $validated['brand'] = null;
         if (!empty($validated['brand_id'])) {
             $validated['brand'] = Brand::whereKey($validated['brand_id'])->value('name');
@@ -550,7 +590,7 @@ class AssetController extends Controller
         ], [
             'assigned_to_other.required' => 'Enter who or what this asset is assigned to.',
         ]);
-        $validated = $this->normalizeWorkstation($this->normalizeAssignee($validated));
+        $validated = $this->applyAssigneeLocation($this->normalizeWorkstation($this->normalizeAssignee($validated)), $asset);
 
         $changes = [];
 

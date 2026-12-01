@@ -23,7 +23,7 @@
 </div>
 
 <!-- Filters -->
-<div class="card mb-6" x-data="{ advanced: {{ request()->hasAny(['cpu','ram','storage','display','agreement']) ? 'true' : 'false' }} }">
+<div class="card mb-6" x-data="{ advanced: {{ request()->hasAny(['cpu','ram','storage','display','agreement','assigned']) ? 'true' : 'false' }} }">
     <div class="card-body">
         <form method="GET" class="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div class="md:col-span-4">
@@ -67,7 +67,7 @@
             <div class="md:col-span-12">
                 <button type="button" class="btn btn-sm btn-outline" @click="advanced = !advanced">
                     <i class="bi bi-sliders"></i> Advanced Filter
-                    @if(request()->hasAny(['cpu','ram','storage','display','agreement']))
+                    @if(request()->hasAny(['cpu','ram','storage','display','agreement','assigned']))
                     <span class="badge badge-primary">active</span>
                     @endif
                 </button>
@@ -116,7 +116,7 @@
                         </div>
                     </div>
 
-                    <p class="mb-2 mt-4 text-sm font-semibold text-slate-500 dark:text-slate-400"><i class="bi bi-file-earmark-text me-1"></i>Assignment Agreement</p>
+                    <p class="mb-2 mt-4 text-sm font-semibold text-slate-500 dark:text-slate-400"><i class="bi bi-file-earmark-text me-1"></i>Assignment</p>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
                             <label class="field-label">Agreement Status</label>
@@ -125,6 +125,14 @@
                                 <option value="not_sent" {{ request('agreement') === 'not_sent' ? 'selected' : '' }}>Not Sent Yet</option>
                                 <option value="pending" {{ request('agreement') === 'pending' ? 'selected' : '' }}>Pending Signature</option>
                                 <option value="signed" {{ request('agreement') === 'signed' ? 'selected' : '' }}>Signed</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="field-label">Assigned Date</label>
+                            <select name="assigned" class="field-input">
+                                <option value="">All</option>
+                                <option value="recent" {{ request('assigned') === 'recent' ? 'selected' : '' }}>Recently Assigned</option>
+                                <option value="earliest" {{ request('assigned') === 'earliest' ? 'selected' : '' }}>Earliest Assigned</option>
                             </select>
                         </div>
                     </div>
@@ -212,7 +220,12 @@
                         <div class="text-xs text-slate-500 dark:text-slate-400"><i class="bi bi-pc-display-horizontal me-1"></i>{{ $asset->workstation->name }}</div>
                         @endif
                     </td>
-                    <td>{{ $asset->assignee_name ?? '-' }}</td>
+                    <td>
+                        {{ $asset->assignee_name ?? '-' }}
+                        @if($asset->assignee_name && $asset->assigned_at)
+                        <div class="text-xs text-slate-400" title="{{ $asset->assigned_at->format('d M Y, h:i A') }}">since {{ $asset->assigned_at->format('d M Y') }}</div>
+                        @endif
+                    </td>
                     <td>
                         <span class="badge badge-{{ $asset->status_badge }}">
                             <span class="status-dot {{ $asset->status }}"></span>
