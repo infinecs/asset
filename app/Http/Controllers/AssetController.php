@@ -16,10 +16,12 @@ use App\Models\Workstation;
 use App\Support\CpuCatalog;
 use App\Support\DisplayCatalog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class AssetController extends Controller
@@ -417,6 +419,136 @@ class AssetController extends Controller
         }
 
         return redirect()->route('assets.show', $asset)->with('success', 'Asset created successfully.');
+    }
+
+    /**
+     * Fields a duplicate takes from the original. Bulk purchases share these; tags, serials,
+     * assignment, workstation and agreement stay per unit.
+     */
+    private const DUPLICATED_FIELDS = [
+        'type', 'name', 'brand', 'brand_id', 'model', 'category_id', 'location_id',
+        'cpu', 'ram', 'storage', 'display', 'purchase_date', 'purchase_cost', 'warranty_expiry', 'notes',
+    ];
+
+    /**
+     * The 5-letter type prefix of an asset tag (ISSBL023 -> ISSBL).
+     */
+    private function tagPrefix(Asset $asset): string
+    {
+        return substr((string) $asset->asset_tag, 0, 5);
+    }
+
+    public function duplicate(Asset $asset)
+    {
+        if (!auth()->user()->isAdmin()) {
+            abort(403);
+        }
+
+        // Copies count up from the original's tag (ISSBL023 -> 024, 025, ...), skipping numbers
+        // already in use and keeping the original's zero padding.
+        $prefix = $this->tagPrefix($asset);
+        $originalSuffix = substr((string) $asset->asset_tag, 5);
+        $usedNumbers = Asset::where('asset_tag', 'like', $prefix . '%')->pluck('asset_tag')
+            ->map(fn ($tag) => substr($tag, 5))
+            ->filter(fn ($suffix) => ctype_digit($suffix))
+            ->map(fn ($suffix) => (int) $suffix)
+            ->unique()
+            ->values();
+        $startAfter = ctype_digit($originalSuffix) ? (int) $originalSuffix : (int) ($usedNumbers->max() ?? 0);
+
+        $asset->load(['brand', 'category', 'location']);
+
+        return view('assets.duplicate', [
+            'asset' => $asset,
+            'prefix' => $prefix,
+            'startAfter' => $startAfter,
+            'usedNumbers' => $usedNumbers->filter(fn ($n) => $n > $startAfter)->values(),
+            'padWidth' => ctype_digit($originalSuffix) ? strlen($originalSuffix) : 3,
+        ]);
+    }
+
+    public function storeDuplicates(Request $request, Asset $asset)
+    {
+        if (!auth()->user()->isAdmin()) {
+            abort(403);
+        }
+
+        $prefix = $this->tagPrefix($asset);
+        $items = collect($request->input('items', []))->values()->map(fn ($item) => [
+            'asset_tag_suffix' => trim((string) ($item['asset_tag_suffix'] ?? '')),
+            'asset_tag' => $prefix . trim((string) ($item['asset_tag_suffix'] ?? '')),
+            'serial_number' => trim((string) ($item['serial_number'] ?? '')) ?: null,
+            'service_tag' => trim((string) ($item['service_tag'] ?? '')) ?: null,
+        ]);
+        $request->merge(['items' => $items->all()]);
+
+        $request->validate([
+            'items' => 'required|array|min:1|max:50',
+            'items.*.asset_tag_suffix' => 'required|string|max:50',
+            'items.*.asset_tag' => 'distinct|unique:assets,asset_tag',
+            'items.*.serial_number' => 'nullable|string|max:255',
+            'items.*.service_tag' => 'nullable|string|max:255',
+        ], [
+            'items.*.asset_tag_suffix.required' => 'Enter an asset tag.',
+            'items.*.asset_tag.distinct' => 'This tag is used twice in the list.',
+            'items.*.asset_tag.unique' => ':input already exists.',
+        ]);
+
+        // The same serial twice in the list is almost certainly a typo.
+        $serials = $items->pluck('serial_number')->filter();
+        $repeated = $serials->duplicates()->unique();
+        if ($repeated->isNotEmpty()) {
+            $errors = [];
+            foreach ($items as $i => $item) {
+                if ($item['serial_number'] && $repeated->contains($item['serial_number'])) {
+                    $errors["items.$i.serial_number"] = 'This serial number is used twice in the list.';
+                }
+            }
+            throw ValidationException::withMessages($errors);
+        }
+
+        $base = collect($asset->only(self::DUPLICATED_FIELDS))->all();
+
+        $created = DB::transaction(function () use ($items, $base, $asset) {
+            return $items->map(function ($item) use ($base, $asset) {
+                $copy = Asset::create(array_merge($base, [
+                    'asset_tag' => $item['asset_tag'],
+                    'serial_number' => $item['serial_number'],
+                    'service_tag' => $item['service_tag'],
+                    'status' => 'available',
+                    // Each copy gets its own photo file, so deleting one asset leaves the others intact.
+                    'photo_path' => $this->copyPhoto($asset->photo_path),
+                ]));
+
+                AssetHistory::create([
+                    'asset_id' => $copy->id,
+                    'user_id' => auth()->id(),
+                    'action' => 'created',
+                    'notes' => 'Asset created as a duplicate of ' . $asset->asset_tag,
+                ]);
+
+                return $copy;
+            });
+        });
+
+        $tags = $created->pluck('asset_tag');
+        $message = $created->count() . ' ' . str('copy')->plural($created->count()) . ' of ' . $asset->asset_tag . ' created: ' . $tags->implode(', ') . '.';
+
+        return redirect()->route('assets.index', ['search' => $asset->name])->with('success', $message);
+    }
+
+    private function copyPhoto(?string $path): ?string
+    {
+        $disk = Storage::disk('public');
+        if (!$path || !$disk->exists($path)) {
+            return null;
+        }
+
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        $newPath = 'assets/photos/' . Str::random(40) . ($extension ? '.' . $extension : '');
+        $disk->copy($path, $newPath);
+
+        return $newPath;
     }
 
     public function show(Asset $asset)

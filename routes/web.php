@@ -80,6 +80,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/assets/{asset}/agreement/send', [AssetController::class, 'sendAgreement'])->name('assets.agreement.send');
     Route::get('/assets/{asset}/agreement/preview', [AssetAgreementController::class, 'preview'])->name('assets.agreement.preview');
     Route::post('/assets/{asset}/move', [AssetController::class, 'move'])->name('assets.move');
+    Route::get('/assets/{asset}/duplicate', [AssetController::class, 'duplicate'])->name('assets.duplicate');
+    Route::post('/assets/{asset}/duplicate', [AssetController::class, 'storeDuplicates'])->name('assets.duplicate.store');
     Route::delete('/assets/bulk-delete', [AssetController::class, 'bulkDestroy'])->name('assets.bulk-destroy');
     Route::delete('/assets/delete-all', [AssetController::class, 'destroyAll'])->name('assets.destroy-all');
     Route::post('/assets/cpus', [AssetController::class, 'storeCpu'])->name('assets.cpus.store');

@@ -16,6 +16,11 @@
             <i class="bi bi-pencil"></i>Edit
         </a>
         @endif
+        @if(auth()->user()->isAdmin())
+        <a href="{{ route('assets.duplicate', $asset) }}" class="btn btn-outline btn-sm" title="Create copies with the same specs, e.g. for a bulk purchase">
+            <i class="bi bi-copy"></i>Duplicate
+        </a>
+        @endif
         <a href="{{ $safeReturn ? url($safeReturn) : route('assets.index') }}" class="btn btn-outline btn-sm">
             <i class="bi bi-arrow-left"></i>Back
         </a>
