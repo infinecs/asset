@@ -41,9 +41,10 @@
                             @error('asset_tag')<p class="field-error">{{ $message }}</p>@enderror
                         </div>
                         <div>
-                            <label class="field-label">Asset Name <span class="text-red-500">*</span></label>
-                            <input type="text" id="asset_name" name="name" class="field-input @error('name') is-invalid @enderror"
-                                   value="{{ old('name') }}" placeholder="Auto-filled from tag" required>
+                            <label class="field-label">Asset Name</label>
+                            <input type="text" id="asset_name" name="name" class="field-input bg-slate-50 dark:bg-slate-800/50 @error('name') is-invalid @enderror"
+                                   value="{{ \App\Models\Asset::nameFromTag(old('type'), (\App\Models\Asset::TYPE_PREFIXES[old('type')] ?? 'ISSBL') . old('asset_tag_suffix')) }}"
+                                   placeholder="Set from the asset tag" readonly tabindex="-1">
                             @error('name')<p class="field-error">{{ $message }}</p>@enderror
                         </div>
                         <div>
@@ -222,25 +223,18 @@
             speakerphone: 'Peripherals',
         };
 
-        const nameLabelMap = {
-            laptop:       '',
-            desktop:      'D',
-            smartphone:   'S',
-            tablet:       'T',
-            monitor:      'M',
-            speakerphone: 'SP',
-        };
+        const nameLabelMap = @json(\App\Models\Asset::NAME_LABELS);
 
+        // Mirrors Asset::nameFromTag(): ISSBL012 -> INFINECS12, ISSBM012 -> INFINECSM12.
         function updateAssetName() {
             const suffix = suffixInput.value.trim();
             if (!suffix) {
                 nameInput.value = '';
                 return;
             }
-            const num = parseInt(suffix, 10);
-            const suffixPart = isNaN(num) ? suffix : num;
+            const suffixPart = /^\d+$/.test(suffix) ? String(parseInt(suffix, 10)) : suffix;
             const label = nameLabelMap[typeSelect.value] || '';
-            nameInput.value = 'Infinecs' + label + suffixPart;
+            nameInput.value = ('INFINECS' + label + suffixPart).toUpperCase();
         }
 
         typeSelect.addEventListener('change', function () {

@@ -60,7 +60,8 @@ class AssetDuplicateTest extends TestCase
             ->assertSessionHas('success', '2 copies of ISSBL023 created: ISSBL024, ISSBL026.');
 
         $copy = Asset::where('asset_tag', 'ISSBL026')->firstOrFail();
-        $this->assertSame('Dell Latitude 5450', $copy->name);
+        $this->assertSame('INFINECS26', $copy->name, 'Each copy is named from its own tag');
+        $this->assertSame('Latitude 5450', $copy->model);
         $this->assertSame('Intel Core Ultra 5 135U', $copy->cpu);
         $this->assertSame('16GB', $copy->ram);
         $this->assertSame($this->original->location_id, $copy->location_id);

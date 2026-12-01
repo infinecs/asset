@@ -59,6 +59,7 @@
                   startAfter: @js($startAfter),
                   used: @js($usedNumbers),
                   pad: @js($padWidth),
+                  nameLabel: @js($nameLabel),
                   old: @js($oldItems),
                   errors: @js($rowErrors),
               })">
@@ -79,6 +80,7 @@
                             <tr class="text-left text-slate-500 dark:text-slate-400">
                                 <th class="w-10 pb-2 font-medium">#</th>
                                 <th class="pb-2 font-medium">Asset Tag <span class="text-red-500">*</span></th>
+                                <th class="pb-2 font-medium">Name</th>
                                 <th class="pb-2 font-medium">Serial Number</th>
                                 <th class="pb-2 font-medium">Service Tag</th>
                             </tr>
@@ -96,6 +98,7 @@
                                         </div>
                                         <p class="field-error" x-show="error(i, 'asset_tag')" x-text="error(i, 'asset_tag')"></p>
                                     </td>
+                                    <td class="whitespace-nowrap py-1.5 pr-2 pt-3.5 font-medium text-slate-700 dark:text-slate-200" x-text="nameFor(row.tag)"></td>
                                     <td class="py-1.5 pr-2">
                                         <input type="text" class="field-input" maxlength="255" placeholder="Serial number"
                                                :name="`items[${i}][serial_number]`" x-model="row.serial"
@@ -127,7 +130,7 @@
 
 @push('scripts')
 <script>
-    function assetDuplicator({ prefix, startAfter, used, pad, old, errors }) {
+    function assetDuplicator({ prefix, startAfter, used, pad, nameLabel, old, errors }) {
         let key = 0;
 
         return {
@@ -157,6 +160,15 @@
                     this.rows.push({ key: key++, tag: this.nextTag(), serial: '', service: '' });
                 }
                 this.rows.splice(target);
+            },
+
+            // Mirrors Asset::nameFromTag(): 024 -> INFINECS24.
+            nameFor(tag) {
+                tag = (tag || '').trim();
+                if (!tag) {
+                    return '';
+                }
+                return ('INFINECS' + nameLabel + (/^\d+$/.test(tag) ? String(parseInt(tag, 10)) : tag)).toUpperCase();
             },
 
             error(i, field) {

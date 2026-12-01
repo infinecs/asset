@@ -35,8 +35,47 @@ class Asset extends Model
         'assigned_at' => 'datetime',
     ];
 
+    /**
+     * Asset tag prefix per type (tag = prefix + number, e.g. ISSBL012).
+     */
+    public const TYPE_PREFIXES = [
+        'laptop' => 'ISSBL', 'desktop' => 'ISSBD', 'smartphone' => 'ISSBS',
+        'tablet' => 'ISSBT', 'monitor' => 'ISSBM', 'speakerphone' => 'ISSBP',
+    ];
+
+    /**
+     * Letters after "INFINECS" in the asset name, so laptop 12 and monitor 12 don't clash.
+     */
+    public const NAME_LABELS = [
+        'laptop' => '', 'desktop' => 'D', 'smartphone' => 'S',
+        'tablet' => 'T', 'monitor' => 'M', 'speakerphone' => 'SP',
+    ];
+
+    /**
+     * The asset name its tag gives it: ISSBL012 -> INFINECS12, ISSBM012 -> INFINECSM12.
+     * Leading zeros are dropped; a non-numeric number part is kept as typed. Null without a number.
+     */
+    public static function nameFromTag(?string $type, ?string $tag): ?string
+    {
+        $tag = trim((string) $tag);
+        $suffix = substr($tag, 5);
+        if ($suffix === '' || $suffix === false) {
+            return null;
+        }
+
+        $type = $type ?: array_search(substr($tag, 0, 5), self::TYPE_PREFIXES, true) ?: 'laptop';
+        $number = ctype_digit($suffix) ? (string) (int) $suffix : $suffix;
+
+        return strtoupper('INFINECS' . (self::NAME_LABELS[$type] ?? '') . $number);
+    }
+
     protected static function booted(): void
     {
+        // The name always follows the asset tag.
+        static::saving(function (Asset $asset) {
+            $asset->name = self::nameFromTag($asset->type, $asset->asset_tag) ?? $asset->name;
+        });
+
         // Stamp when the asset got its current assignee, so the list can sort by it.
         static::saving(function (Asset $asset) {
             if (!$asset->isDirty(['assigned_to', 'assigned_to_other'])) {

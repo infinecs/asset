@@ -61,9 +61,10 @@
                             @error('asset_tag')<p class="field-error">{{ $message }}</p>@enderror
                         </div>
                         <div>
-                            <label class="field-label">Asset Name <span class="text-red-500">*</span></label>
-                            <input type="text" id="asset_name" name="name" class="field-input @error('name') is-invalid @enderror"
-                                   value="{{ old('name', $asset->name) }}" required>
+                            <label class="field-label">Asset Name</label>
+                            <input type="text" id="asset_name" name="name" class="field-input bg-slate-50 dark:bg-slate-800/50 @error('name') is-invalid @enderror"
+                                   value="{{ \App\Models\Asset::nameFromTag($currentType, $currentPrefix . $currentSuffix) ?? $asset->name }}"
+                                   placeholder="Set from the asset tag" readonly tabindex="-1">
                             @error('name')<p class="field-error">{{ $message }}</p>@enderror
                         </div>
                         <div>
@@ -263,8 +264,22 @@
             speakerphone: 'Peripherals',
         };
 
+        const nameLabelMap = @json(\App\Models\Asset::NAME_LABELS);
+
+        // Mirrors Asset::nameFromTag(): ISSBL012 -> INFINECS12, ISSBM012 -> INFINECSM12.
+        function updateAssetName() {
+            const suffix = suffixInput.value.trim();
+            if (!suffix) {
+                nameInput.value = '';
+                return;
+            }
+            const suffixPart = /^\d+$/.test(suffix) ? String(parseInt(suffix, 10)) : suffix;
+            nameInput.value = ('INFINECS' + (nameLabelMap[typeSelect.value] || '') + suffixPart).toUpperCase();
+        }
+
         typeSelect.addEventListener('change', function () {
             prefixLabel.textContent = prefixMap[this.value] || 'ISSBL';
+            updateAssetName();
 
             const categoryName = categoryMap[this.value];
             if (categoryName && categorySelect) {
@@ -279,11 +294,7 @@
             }
         });
 
-        suffixInput.addEventListener('input', function () {
-            const suffix = this.value.trim();
-            const num = parseInt(suffix, 10);
-            nameInput.value = suffix ? 'Infinecs' + (isNaN(num) ? suffix : num) : '';
-        });
+        suffixInput.addEventListener('input', updateAssetName);
     });
 </script>
 @endpush

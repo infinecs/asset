@@ -157,20 +157,20 @@ class AssetAssignmentTest extends TestCase
         $employee = $this->employee('INF001', null);
 
         Carbon::setTestNow('2026-01-10 09:00');
-        $old = $this->asset('001', ['assigned_to' => $employee->id, 'name' => 'Old Laptop']);
+        $this->asset('001', ['assigned_to' => $employee->id]);          // INFINECS1
         Carbon::setTestNow('2026-06-10 09:00');
-        $new = $this->asset('002', ['assigned_to_other' => 'Security PC', 'name' => 'New Laptop']);
+        $this->asset('002', ['assigned_to_other' => 'Security PC']);    // INFINECS2
         Carbon::setTestNow();
-        $this->asset('003', ['name' => 'Spare Laptop']);
+        $this->asset('003');                                            // INFINECS3, unassigned
 
         $this->get(route('assets.index', ['assigned' => 'recent']))
             ->assertOk()
-            ->assertSeeInOrder(['New Laptop', 'Old Laptop'])
-            ->assertDontSee('Spare Laptop');
+            ->assertSeeInOrder(['INFINECS2', 'INFINECS1'])
+            ->assertDontSee('INFINECS3');
 
         $this->get(route('assets.index', ['assigned' => 'earliest']))
             ->assertOk()
-            ->assertSeeInOrder(['Old Laptop', 'New Laptop'])
-            ->assertDontSee('Spare Laptop');
+            ->assertSeeInOrder(['INFINECS1', 'INFINECS2'])
+            ->assertDontSee('INFINECS3');
     }
 }

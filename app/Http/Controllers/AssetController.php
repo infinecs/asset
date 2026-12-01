@@ -366,7 +366,7 @@ class AssetController extends Controller
         $validated = $request->validate([
             'type' => 'nullable|in:laptop,desktop,smartphone,tablet,monitor,speakerphone',
             'asset_tag' => 'required|string|max:255|unique:assets,asset_tag',
-            'name' => 'required|string|max:255',
+            'name' => 'nullable|string|max:255', // set from the asset tag (Asset::nameFromTag)
             'brand_id' => 'nullable|exists:brands,id',
             'brand' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
@@ -422,11 +422,11 @@ class AssetController extends Controller
     }
 
     /**
-     * Fields a duplicate takes from the original. Bulk purchases share these; tags, serials,
-     * assignment, workstation and agreement stay per unit.
+     * Fields a duplicate takes from the original. Bulk purchases share these; tags (and so names),
+     * serials, assignment, workstation and agreement stay per unit.
      */
     private const DUPLICATED_FIELDS = [
-        'type', 'name', 'brand', 'brand_id', 'model', 'category_id', 'location_id',
+        'type', 'brand', 'brand_id', 'model', 'category_id', 'location_id',
         'cpu', 'ram', 'storage', 'display', 'purchase_date', 'purchase_cost', 'warranty_expiry', 'notes',
     ];
 
@@ -464,6 +464,7 @@ class AssetController extends Controller
             'startAfter' => $startAfter,
             'usedNumbers' => $usedNumbers->filter(fn ($n) => $n > $startAfter)->values(),
             'padWidth' => ctype_digit($originalSuffix) ? strlen($originalSuffix) : 3,
+            'nameLabel' => Asset::NAME_LABELS[$asset->type ?: array_search($prefix, Asset::TYPE_PREFIXES, true)] ?? '',
         ]);
     }
 
@@ -534,7 +535,8 @@ class AssetController extends Controller
         $tags = $created->pluck('asset_tag');
         $message = $created->count() . ' ' . str('copy')->plural($created->count()) . ' of ' . $asset->asset_tag . ' created: ' . $tags->implode(', ') . '.';
 
-        return redirect()->route('assets.index', ['search' => $asset->name])->with('success', $message);
+        // Names differ per unit, so show the batch by its shared model when there is one.
+        return redirect()->route('assets.index', $asset->model ? ['search' => $asset->model] : [])->with('success', $message);
     }
 
     private function copyPhoto(?string $path): ?string
@@ -698,7 +700,7 @@ class AssetController extends Controller
         $validated = $request->validate([
             'type' => 'nullable|in:laptop,desktop,smartphone,tablet,monitor,speakerphone',
             'asset_tag' => 'required|string|max:255|unique:assets,asset_tag,' . $asset->id,
-            'name' => 'required|string|max:255',
+            'name' => 'nullable|string|max:255', // set from the asset tag (Asset::nameFromTag)
             'brand_id' => 'nullable|exists:brands,id',
             'brand' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
